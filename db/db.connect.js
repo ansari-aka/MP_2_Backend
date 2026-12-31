@@ -24,7 +24,7 @@ export const initializeDatabase = async () => {
   }
   try {
     await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 10000,
     });
     lastError = null;
     console.log("Connected to MongoDB Atlas");

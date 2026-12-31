@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import mongoose from "mongoose";
 import { initializeDatabase } from "./db/db.connect.js";
 import { createApiRouter } from "./server/api.ts";
 
@@ -33,13 +34,14 @@ app.use(express.json());
 
 let dbPromise = null;
 app.use(async (_req, _res, next) => {
-  if (!dbPromise) {
-    dbPromise = initializeDatabase().catch((err) => {
-      dbPromise = null;
-      throw err;
-    });
+  if (mongoose.connection.readyState !== 1) {
+    if (!dbPromise) {
+      dbPromise = initializeDatabase().finally(() => {
+        dbPromise = null;
+      });
+    }
+    await dbPromise;
   }
-  await dbPromise;
   next();
 });
 

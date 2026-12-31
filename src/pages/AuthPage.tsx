@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Database, Moon, RefreshCw, Sun } from "lucide-react";
+import { Database, Eye, EyeOff, Moon, RefreshCw, Sun } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
@@ -18,6 +18,7 @@ export function AuthPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<AuthFormErrors>({});
   const [submitting, setSubmitting] = useState(false);
 
@@ -255,23 +256,38 @@ export function AuthPage() {
                   >
                     Password
                   </label>
-                  <input
-                    id="auth-password"
-                    type="password"
-                    value={password}
-                    aria-invalid={Boolean(errors.password)}
-                    aria-describedby={errors.password ? "auth-password-error" : undefined}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      clearError("password");
-                    }}
-                    placeholder={
-                      effectiveMode === "register"
-                        ? "Minimum 8 characters"
-                        : "Enter your password"
-                    }
-                    className={`w-full px-3.5 py-2.5 text-sm border rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 transition-colors ${inputStateClass(Boolean(errors.password))}`}
-                  />
+                  <div className="relative">
+                    <input
+                      id="auth-password"
+                      type={showPassword ? "text" : "password"}
+                      value={password}
+                      aria-invalid={Boolean(errors.password)}
+                      aria-describedby={errors.password ? "auth-password-error" : undefined}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearError("password");
+                      }}
+                      placeholder={
+                        effectiveMode === "register"
+                          ? "Minimum 8 characters"
+                          : "Enter your password"
+                      }
+                      className={`w-full pl-3.5 pr-10 py-2.5 text-sm border rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 transition-colors ${inputStateClass(Boolean(errors.password))}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                      aria-pressed={showPassword}
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
                   <FieldError id="auth-password-error" message={errors.password} />
                 </div>
 
