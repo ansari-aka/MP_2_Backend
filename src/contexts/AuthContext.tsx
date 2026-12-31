@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, setAuthToken, setUnauthorizedHandler } from "../lib/api";
+import { api, getAuthToken, setAuthToken, setUnauthorizedHandler } from "../lib/api";
 import type { AuthUser, SetupStatus } from "../types";
 
 interface AuthContextValue {
@@ -55,8 +55,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshSetupStatus();
-  }, [refreshSetupStatus]);
+    let active = true;
+    const initAuth = async () => {
+      try {
+        const token = getAuthToken();
+        const [status, me] = await Promise.all([
+          api.getSetupStatus().catch((err) => ({
+            mongoConfigured: false,
+            mongoConnected: false,
+            dbError:
+              err instanceof Error
+                ? err.message
+                : "Unable to reach backend server.",
+            hasAdmin: false,
+            userCount: 0,
+          })),
+          token
+            ? api.getMe().catch(() => {
+                setAuthToken(null);
+                return null;
+              })
+            : Promise.resolve(null),
+        ]);
+        if (!active) return;
+        setSetupStatus(status);
+        if (me?.user) {
+          setUser(me.user);
+        }
+      } finally {
+        if (active) setChecking(false);
+      }
+    };
+    initAuth();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const reconnectDatabase = useCallback(async () => {
     setChecking(true);

@@ -13,12 +13,34 @@ import type {
 
 const BASE = "/api";
 
-// Auth token is intentionally stored in JS memory only (never localStorage/sessionStorage).
-let authToken: string | null = null;
+const AUTH_TOKEN_KEY = "anvaya_auth_token";
+
+function readStoredToken(): string | null {
+  try {
+    return typeof window !== "undefined"
+      ? window.localStorage.getItem(AUTH_TOKEN_KEY)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+let authToken: string | null = readStoredToken();
 let onUnauthorized: (() => void) | null = null;
 
 export const setAuthToken = (token: string | null) => {
   authToken = token;
+  try {
+    if (typeof window !== "undefined") {
+      if (token) {
+        window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+      } else {
+        window.localStorage.removeItem(AUTH_TOKEN_KEY);
+      }
+    }
+  } catch {
+    // Ignore storage errors in restricted browser contexts
+  }
 };
 
 export const getAuthToken = () => authToken;
