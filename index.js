@@ -4,6 +4,7 @@ import { initializeDatabase } from "./db/db.connect.js";
 import { createApiRouter } from "./server/api.ts";
 
 const app = express();
+
 app.use(
   cors({
     origin: (origin, callback) => {
@@ -13,7 +14,8 @@ app.use(
         if (
           parsed.hostname === "localhost" ||
           parsed.hostname === "127.0.0.1" ||
-          parsed.hostname.endsWith(".run.app")
+          parsed.hostname.endsWith(".run.app") ||
+          parsed.hostname.endsWith(".vercel.app")
         ) {
           return callback(null, true);
         }
@@ -26,12 +28,28 @@ app.use(
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   })
 );
+
 app.use(express.json());
 
-initializeDatabase();
-app.use("/", createApiRouter());
-
-const PORT = Number(process.env.PORT) || 3000;
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`Anvaya CRM API running on port ${PORT}`);
+let dbPromise = null;
+app.use(async (_req, _res, next) => {
+  if (!dbPromise) {
+    dbPromise = initializeDatabase().catch((err) => {
+      dbPromise = null;
+      throw err;
+    });
+  }
+  await dbPromise;
+  next();
 });
+
+app.use("/api", createApiRouter());
+
+export default app;
+
+if (!process.env.VERCEL) {
+  const PORT = Number(process.env.PORT) || 3000;
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Anvaya CRM API running on port ${PORT}`);
+  });
+}
