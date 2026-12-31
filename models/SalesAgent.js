@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+import mongoose from "mongoose";
 
 const salesAgentSchema = new mongoose.Schema({
   name: {
@@ -8,7 +8,11 @@ const salesAgentSchema = new mongoose.Schema({
   email: {
     type: String,
     required: [true, "Sales Agent email is required"],
-    unique: true, // Email must be unique across agents
+    unique: true,
+  },
+  avatar: {
+    type: String,
+    default: "",
   },
   createdAt: {
     type: Date,
@@ -16,4 +20,4 @@ const salesAgentSchema = new mongoose.Schema({
   },
 });
 
-module.exports = mongoose.model("SalesAgent", salesAgentSchema);
+export default mongoose.models.SalesAgent || mongoose.model("SalesAgent", salesAgentSchema);

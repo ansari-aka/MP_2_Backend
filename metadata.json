@@ -1,0 +1,5 @@
+{
+  "name": "Anvaya CRM",
+  "description": "Full-stack sales lead management CRM with Express REST API, pipeline analytics, sales agent workflows, and real-time filtering.",
+  "requestFramePermissions": []
+}

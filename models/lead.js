@@ -1,4 +1,4 @@
-const mongoose = require("mongoose");
+import mongoose from "mongoose";
 
 const leadSchema = new mongoose.Schema({
   name: {
@@ -8,14 +8,7 @@ const leadSchema = new mongoose.Schema({
   source: {
     type: String,
     required: [true, "Lead source is required"],
-    enum: [
-      "Website",
-      "Referral",
-      "Cold Call",
-      "Advertisement",
-      "Email",
-      "Other",
-    ],
+    enum: ["Website", "Referral", "Cold Call", "Advertisement", "Email", "Other"],
   },
   salesAgent: {
     type: mongoose.Schema.Types.ObjectId,
@@ -29,7 +22,8 @@ const leadSchema = new mongoose.Schema({
     default: "New",
   },
   tags: {
-    type: [String], // Array of strings for tags (e.g., High Value, Follow-up)
+    type: [String],
+    default: [],
   },
   timeToClose: {
     type: Number,
@@ -51,14 +45,13 @@ const leadSchema = new mongoose.Schema({
     default: Date.now,
   },
   closedAt: {
-    type: Date, // The date when the lead was closed (optional, used when status is "Closed")
+    type: Date,
   },
 });
 
-// Middleware to update the `updatedAt` field on each save
 leadSchema.pre("save", function (next) {
-  this.updatedAt = Date.now();
+  this.updatedAt = new Date();
   next();
 });
 
-module.exports = mongoose.model("Lead", leadSchema);
+export default mongoose.models.Lead || mongoose.model("Lead", leadSchema);

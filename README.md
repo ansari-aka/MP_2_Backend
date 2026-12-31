@@ -1,151 +1,58 @@
-# Lead Management API
+# Anvaya CRM — Full-Stack Lead Management Platform
 
-This is a **Lead Management API** built with **Express.js** and **MongoDB** for managing sales agents, leads, and comments. It includes features like creating, updating, retrieving, and deleting agents and leads, and adding comments to leads.
+A full-stack sales CRM connecting the **MP_2_Frontend** React experience with the **MP_2_Backend** Express REST API, upgraded with cohesive typography, interactive pipeline views, live analytics charts, and instant seeded fallback storage when MongoDB is not configured.
 
-## Features
+## Key Features
 
-### 1. Sales Agent Management
-- **Create New Sales Agent**: Adds a new sales agent after validating the name and email.
-- **Get All Sales Agents**: Retrieves a list of all sales agents.
-- **Delete Sales Agent**: Deletes an existing sales agent by ID.
+- **Sales Pipeline Overview**: Live KPI strip (Total Leads, In Pipeline, Closed Deals, Avg. Time to Close), stage distribution bars, instant segmented status filtering, and search.
+- **Full Lead CRUD**: Create, inspect, edit, and delete leads with validation across `name`, `source`, `salesAgent`, `status`, `priority`, `timeToClose`, and reusable `tags`.
+- **Leads by Status (Board & List)**: Switch between a stage-by-stage board with inline status progression and a URL-synced filtered table view.
+- **Leads by Sales Agent**: Track individual workload, open deals, average close window, and win rates per agent.
+- **Comments & Activity Thread**: Post and view timestamped notes on any lead, linked to sales agent authors.
+- **Sales Agents Directory**: Add and safely remove sales agents (prevents orphaned leads with clear conflict feedback).
+- **Pipeline Reports**: Interactive Recharts visualizations (Closed vs. Active Pipeline, Leads by Sales Agent, Status Distribution, Acquisition Source breakdown, and Closed in the Last 7 Days).
+- **CSV Export**: Export any filtered lead view directly from the browser.
 
-### 2. Lead Management
-- **Create New Lead**: Adds a new lead with various attributes such as source, status, priority, and associated sales agent.
-- **Get All Leads**: Retrieves a list of leads, with optional filtering by sales agent, status, source, and priority.
-- **Get Lead by ID**: Retrieves a lead by its ID.
-- **Update Lead**: Updates a lead’s data based on the ID.
-- **Delete Lead**: Deletes a lead by its ID.
+## Architecture
 
-### 3. Comment Management
-- **Add Comment to Lead**: Allows adding comments to a specific lead.
-- **Get All Comments for a Lead**: Retrieves all comments related to a specific lead.
+- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, React Router, Recharts, Lucide React
+- **Backend**: Express 5, TypeScript (`server.ts` / `server/api.ts`), Mongoose 8 models (`/models/*`)
+- **Dual Storage Mode**: Connects automatically to MongoDB when `MONGODB` is set in `.env`. Without `MONGODB`, runs seamlessly on an in-memory pre-seeded dataset with identical `_id` shapes and API contracts so every feature works immediately out of the box.
 
-### 4. Reporting
-- **Closed Leads in the Last Week**: Fetches leads that were marked as closed within the last 7 days.
+## REST API Endpoints
 
-## Prerequisites
+All endpoints are served under `/api` (and also available from the standalone `index.js` entry point):
 
-Before you start, ensure the following are installed:
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | API health and active storage mode |
+| `GET` | `/api/agents` | List all sales agents |
+| `POST` | `/api/agents` | Create a new sales agent |
+| `DELETE` | `/api/agents/:agentId` | Delete a sales agent (requires zero assigned leads) |
+| `GET` | `/api/leads` | List leads (supports `salesAgent`, `status`, `source`, `priority`, `tag`, `search`) |
+| `POST` | `/api/leads` | Create a new lead |
+| `GET` | `/api/leads/:leadId` | Get a single populated lead |
+| `PATCH` / `POST` / `PUT` | `/api/leads/:leadId` | Update a lead (auto-manages `updatedAt` and `closedAt`) |
+| `DELETE` | `/api/leads/:leadId` | Delete a lead and its comments |
+| `GET` | `/api/leads/:id/comments` | List comments for a lead |
+| `POST` | `/api/leads/:id/comments` | Add a comment to a lead |
+| `GET` | `/api/tags` | List reusable tags |
+| `POST` | `/api/tags` | Create a tag |
+| `GET` | `/api/report/last-week` | Leads closed in the trailing 7 days |
+| `GET` | `/api/report/pipeline` | Aggregated pipeline analytics |
 
-- **Node.js** (v14 or higher)
-- **MongoDB** (running locally or using MongoDB Atlas)
-- **Postman** or any API testing tool (for testing API endpoints)
+## Local Setup
 
-## Installation
+```bash
+npm install
+npm run dev
+```
 
-1. **Clone the repository**:
+Open `http://localhost:3000`. Optionally set `MONGODB=<your-mongodb-uri>` in `.env` to persist data in MongoDB.
 
-    ```bash
-    git clone https://github.com/Admin2git/MP_2_Backend.git
-    cd MP_2_Backend
-    ```
+## Scripts
 
-2. **Install Dependencies**:
-
-    ```bash
-    npm install
-    ```
-
-3. **Set up MongoDB**:
-    - Ensure MongoDB is running locally, or use **MongoDB Atlas** (cloud-based MongoDB).
-    - Update the database connection string in `db/db.connect.js` with your MongoDB URI.
-
-4. **Start the Server**:
-
-    ```bash
-    npm start or npm run dev
-    ```
-
-    The server will be running at `http://localhost:3000`.
-
-## API Endpoints
-
-### Sales Agent Management
-
-- **POST** `/agents`: Create a new sales agent.
-    - **Body**: 
-    ```json
-    {
-      "name": "John Doe",
-      "email": "johndoe@example.com"
-    }
-    ```
-    - **Response**:
-    ```json
-    {
-      "name": "John Doe",
-      "email": "johndoe@example.com"
-    }
-    ```
-
-- **GET** `/agents`: Get a list of all sales agents.
-- **DELETE** `/agents/:agentId`: Delete a sales agent by ID.
-
-### Lead Management
-
-- **POST** `/leads`: Create a new lead.
-    - **Body**: 
-    ```json
-    {
-      "name": "Lead Name",
-      "source": "Website",
-      "salesAgent": "agentId",
-      "status": "New",
-      "timeToClose": 30,
-      "priority": "High"
-    }
-    ```
-    - **Response**:
-    ```json
-    {
-      "_id": "leadId",
-      "name": "Lead Name",
-      "source": "Website",
-      "status": "New",
-      "priority": "High"
-    }
-    ```
-
-- **GET** `/leads`: Get a list of all leads, optionally filtered by query parameters:
-    - `salesAgent`, `status`, `source`, `priority`
-
-- **GET** `/leads/:leadId`: Get a specific lead by ID.
-
-- **POST** `/leads/:leadId`: Update a lead by ID.
-    - **Body**:
-    ```json
-    {
-      "status": "Contacted"
-    }
-    ```
-
-- **DELETE** `/leads/:leadId`: Delete a lead by ID.
-
-### Comment Management
-
-- **POST** `/leads/:id/comments`: Add a comment to a specific lead.
-    - **Body**:
-    ```json
-    {
-      "author": "commenterId",
-      "text": "This is a comment."
-    }
-    ```
-    - **Response**:
-    ```json
-    {
-      "text": "This is a comment."
-    }
-    ```
-
-- **GET** `/leads/:id/comments`: Get all comments related to a specific lead.
-
-### Reporting
-
-- **GET** `/report/last-week`: Get leads that were marked as **Closed** in the last 7 days.
-
-## Database Setup
-
-This app uses **MongoDB** to store data for sales agents, leads, and comments. The database connection is established in the `db/db.connect.js` file. Ensure your MongoDB URI is correctly set up.
-
-
+- `npm run dev` — Starts Express + Vite middleware on port `3000`
+- `npm run build` — Builds the production frontend bundle (`dist/`)
+- `npm run start` — Starts the production server serving `dist/` and `/api`
+- `npm run lint` — Runs TypeScript type-checking (`tsc --noEmit`)
