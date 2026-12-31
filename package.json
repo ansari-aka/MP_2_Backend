@@ -7,7 +7,7 @@
     "dev": "tsx server.ts",
     "start": "tsx server.ts",
     "build": "vite build",
-    "build:vercel": "vite build && esbuild index.js --bundle --platform=node --format=esm --packages=external --outfile=api/index.mjs",
+    "build:vercel": "vite build && esbuild index.js --bundle --platform=node --format=esm --packages=external --outfile=dist-server/index.mjs",
     "lint": "tsc --noEmit",
     "preview": "vite preview"
   },
