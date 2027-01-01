@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download, RotateCcw, Search } from "lucide-react";
+import { Download, RotateCcw, Search, Upload, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Layout } from "../components/Layout";
 import { LeadTable } from "../components/LeadTable";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { EmptyState } from "../components/EmptyState";
+import { ImportCsvModal } from "../components/ImportCsvModal";
 import { TableSkeleton } from "../components/Skeleton";
 import { useAuth } from "../contexts/AuthContext";
 import { useLeadContext } from "../contexts/LeadContext";
@@ -16,13 +17,14 @@ import {
   LEAD_SOURCES,
   LEAD_STATUSES,
   type Lead,
+  type LeadStatus,
 } from "../types";
 
 const PRIORITY_RANK = { Low: 1, Medium: 2, High: 3 };
 
 export function LeadLists() {
   const { user } = useAuth();
-  const { leads, agents, loading, error, refreshLeads } = useLeadContext();
+  const { leads, agents, loading, error, refreshAll, refreshLeads } = useLeadContext();
   const [status, setStatus] = useState("");
   const [salesAgent, setSalesAgent] = useState("");
   const [priority, setPriority] = useState("");
@@ -32,6 +34,10 @@ export function LeadLists() {
   const [sortOrder, setSortOrder] = useState<"Ascending" | "Descending">("Ascending");
   const [deleteTarget, setDeleteTarget] = useState<Lead | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkStatus, setBulkStatus] = useState<LeadStatus>("Contacted");
+  const [bulkUpdating, setBulkUpdating] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const canModifyLead = (lead: Lead) =>
     user?.role === "Admin" || user?.salesAgent === lead.salesAgent?._id;
@@ -49,6 +55,8 @@ export function LeadLists() {
         q &&
         !(
           lead.name.toLowerCase().includes(q) ||
+          (lead.company || "").toLowerCase().includes(q) ||
+          (lead.email || "").toLowerCase().includes(q) ||
           (lead.salesAgent?.name || "").toLowerCase().includes(q) ||
           (lead.tags || []).some((t) => t.toLowerCase().includes(q))
         )
@@ -95,6 +103,36 @@ export function LeadLists() {
     }
   };
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = (ids: string[], checked: boolean) => {
+    setSelectedIds((prev) => {
+      if (checked) return Array.from(new Set([...prev, ...ids]));
+      return prev.filter((id) => !ids.includes(id));
+    });
+  };
+
+  const handleBulkStatus = async () => {
+    if (selectedIds.length === 0) return;
+    setBulkUpdating(true);
+    try {
+      const res = await api.bulkUpdateLeadStatus(selectedIds, bulkStatus);
+      toast.success(`Updated ${res.updatedCount} lead(s) to ${res.status}`);
+      setSelectedIds([]);
+      await refreshLeads();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update selected leads"
+      );
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
+
   const isAdmin = user?.role === "Admin";
 
   return (
@@ -119,18 +157,28 @@ export function LeadLists() {
               leads.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={filteredLeads.length === 0}
-            onClick={() => {
-              exportLeadsCsv(filteredLeads);
-              toast.success("Exported filtered leads to CSV");
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-          >
-            <Download className="w-4 h-4" />
-            <span>Export CSV</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Upload className="w-4 h-4" />
+              <span>Import CSV</span>
+            </button>
+            <button
+              type="button"
+              disabled={filteredLeads.length === 0}
+              onClick={() => {
+                exportLeadsCsv(filteredLeads);
+                toast.success("Exported filtered leads to CSV");
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+            >
+              <Download className="w-4 h-4" />
+              <span>Export CSV</span>
+            </button>
+          </div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-4">
@@ -145,9 +193,20 @@ export function LeadLists() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search leads"
                 placeholder="Search leads..."
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
+                className="w-full pl-9 pr-8 py-2 text-sm border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
 
             <select
@@ -252,6 +311,44 @@ export function LeadLists() {
           </div>
         </div>
 
+        {selectedIds.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-slate-900 text-white dark:bg-blue-950/60 dark:border dark:border-blue-800">
+            <span className="text-sm font-medium tabular-nums">
+              {selectedIds.length} lead{selectedIds.length === 1 ? "" : "s"} selected
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Bulk status target"
+                value={bulkStatus}
+                onChange={(e) => setBulkStatus(e.target.value as LeadStatus)}
+                className="px-3 py-1.5 text-xs font-medium rounded-md bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700"
+              >
+                {LEAD_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    Move to: {s}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={bulkUpdating}
+                onClick={() => void handleBulkStatus()}
+                className="px-3.5 py-1.5 text-xs font-medium rounded-md bg-blue-600 hover:bg-blue-500 text-white cursor-pointer disabled:opacity-50"
+              >
+                {bulkUpdating ? "Updating..." : "Apply Status"}
+              </button>
+              <button
+                type="button"
+                disabled={bulkUpdating}
+                onClick={() => setSelectedIds([])}
+                className="px-3 py-1.5 text-xs font-medium rounded-md text-slate-300 hover:text-white cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
+        )}
+
         {error ? (
           <div className="p-5 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg text-sm text-red-700 dark:text-red-300">
             {error}
@@ -263,6 +360,10 @@ export function LeadLists() {
             leads={filteredLeads}
             canModify={canModifyLead}
             onDeleteRequest={(lead) => setDeleteTarget(lead)}
+            selectable
+            selectedIds={selectedIds}
+            onToggleSelect={toggleSelect}
+            onToggleSelectAll={toggleSelectAll}
           />
         ) : (
           <EmptyState
@@ -289,6 +390,13 @@ export function LeadLists() {
           />
         )}
       </div>
+
+      <ImportCsvModal
+        open={importOpen}
+        isAdmin={isAdmin}
+        onClose={() => setImportOpen(false)}
+        onImported={refreshAll}
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

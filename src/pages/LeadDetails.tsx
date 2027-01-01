@@ -11,6 +11,7 @@ import { useLeadContext } from "../contexts/LeadContext";
 import { api } from "../lib/api";
 import { inputStateClass } from "../lib/validation";
 import {
+  formatCurrency,
   formatDate,
   formatRelativeDate,
   getPriorityTextClass,
@@ -294,10 +295,64 @@ export function LeadDetails() {
 
                   <div>
                     <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Deal Value
+                    </dt>
+                    <dd className="mt-1.5 font-mono text-base font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                      {lead.dealValue ? formatCurrency(lead.dealValue) : "—"}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
                       Estimated Time to Close
                     </dt>
                     <dd className="mt-1.5 font-mono text-base font-medium text-slate-900 dark:text-slate-100 tabular-nums">
                       {lead.timeToClose} days
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Company
+                    </dt>
+                    <dd className="mt-1.5 text-slate-900 dark:text-slate-100">
+                      {lead.company || "—"}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Contact Email
+                    </dt>
+                    <dd className="mt-1.5 text-slate-900 dark:text-slate-100 truncate">
+                      {lead.email ? (
+                        <a
+                          href={`mailto:${lead.email}`}
+                          className="text-blue-700 dark:text-blue-400 hover:underline"
+                        >
+                          {lead.email}
+                        </a>
+                      ) : (
+                        "—"
+                      )}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Contact Phone
+                    </dt>
+                    <dd className="mt-1.5 text-slate-900 dark:text-slate-100 tabular-nums">
+                      {lead.phone ? (
+                        <a
+                          href={`tel:${lead.phone}`}
+                          className="text-blue-700 dark:text-blue-400 hover:underline"
+                        >
+                          {lead.phone}
+                        </a>
+                      ) : (
+                        "—"
+                      )}
                     </dd>
                   </div>
 
@@ -411,15 +466,33 @@ export function LeadDetails() {
                     </div>
 
                     <div>
-                      <label
-                        htmlFor="comment-text"
-                        className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1"
-                      >
-                        Note
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label
+                          htmlFor="comment-text"
+                          className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+                        >
+                          Note
+                        </label>
+                        {commentText && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCommentText("");
+                              setCommentErrors((prev) => ({
+                                ...prev,
+                                commentText: undefined,
+                              }));
+                            }}
+                            className="text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
                       <textarea
                         id="comment-text"
                         rows={3}
+                        maxLength={1000}
                         value={commentText}
                         aria-invalid={Boolean(commentErrors.commentText)}
                         aria-describedby={

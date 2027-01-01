@@ -1,9 +1,12 @@
 import type {
   ActivityLogItem,
   AuthUser,
+  ImportLeadRow,
+  ImportLeadsResult,
   Lead,
   LeadComment,
   LeadPayload,
+  LeadStatus,
   PipelineReport,
   SalesAgent,
   SetupStatus,
@@ -138,6 +141,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  updateUserRole: (userId: string, role: UserRole) =>
+    request<AuthUser>(`/auth/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }),
+  deleteUser: (userId: string) =>
+    request<{ deleted: boolean; _id: string }>(`/auth/users/${userId}`, {
+      method: "DELETE",
+    }),
 
   // Leads
   getLeads: (params?: URLSearchParams | Record<string, string>) => {
@@ -165,6 +177,16 @@ export const api = {
   deleteLead: (leadId: string) =>
     request<Lead>(`/leads/${leadId}`, {
       method: "DELETE",
+    }),
+  bulkUpdateLeadStatus: (leadIds: string[], status: LeadStatus) =>
+    request<{ updatedCount: number; status: LeadStatus }>("/leads/bulk-status", {
+      method: "POST",
+      body: JSON.stringify({ leadIds, status }),
+    }),
+  importLeads: (leads: ImportLeadRow[]) =>
+    request<ImportLeadsResult>("/leads/import", {
+      method: "POST",
+      body: JSON.stringify({ leads }),
     }),
 
   // Sales Agents
@@ -224,5 +246,11 @@ export const api = {
 
   // Reports
   getLastWeekReport: () => request<Lead[]>("/report/last-week"),
-  getPipelineReport: () => request<PipelineReport>("/report/pipeline"),
+  getPipelineReport: (params?: { from?: string; to?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.from) qs.set("from", params.from);
+    if (params?.to) qs.set("to", params.to);
+    const q = qs.toString();
+    return request<PipelineReport>(`/report/pipeline${q ? `?${q}` : ""}`);
+  },
 };

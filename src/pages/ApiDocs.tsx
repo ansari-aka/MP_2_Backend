@@ -47,6 +47,24 @@ const ENDPOINTS: EndpointSpec[] = [
     description: "List all registered Admin and Sales Agent accounts.",
   },
   {
+    id: "auth-user-role",
+    group: "Auth",
+    method: "PATCH",
+    path: "/auth/users/<userId>",
+    auth: "Admin",
+    description:
+      "Promote or demote a user between Admin and Sales Agent (prevents self-demotion or removing the last Admin).",
+    defaultBody: JSON.stringify({ role: "Admin" }, null, 2),
+  },
+  {
+    id: "auth-user-delete",
+    group: "Auth",
+    method: "DELETE",
+    path: "/auth/users/<userId>",
+    auth: "Admin",
+    description: "Delete a user account (prevents self-deletion or removing the last Admin).",
+  },
+  {
     id: "leads-list",
     group: "Leads",
     method: "GET",
@@ -86,6 +104,45 @@ const ENDPOINTS: EndpointSpec[] = [
     description:
       "Update lead attributes or stage. Admins can edit any lead; Sales Agents can edit assigned leads.",
     defaultBody: JSON.stringify({ status: "Qualified" }, null, 2),
+  },
+  {
+    id: "leads-bulk-status",
+    group: "Leads",
+    method: "POST",
+    path: "/leads/bulk-status",
+    auth: "Authenticated",
+    description: "Bulk-update pipeline status for multiple selected leads (respects role ownership).",
+    defaultBody: JSON.stringify(
+      { leadIds: ["<leadId1>", "<leadId2>"], status: "Contacted" },
+      null,
+      2
+    ),
+  },
+  {
+    id: "leads-import",
+    group: "Leads",
+    method: "POST",
+    path: "/leads/import",
+    auth: "Authenticated",
+    description: "Import up to 100 leads from CSV rows with server-side validation and tag syncing.",
+    defaultBody: JSON.stringify(
+      {
+        leads: [
+          {
+            name: "Acme Expansion",
+            company: "Acme Corp",
+            email: "ops@acme.example",
+            source: "Referral",
+            status: "Qualified",
+            priority: "High",
+            dealValue: 45000,
+            timeToClose: 14,
+          },
+        ],
+      },
+      null,
+      2
+    ),
   },
   {
     id: "agents-list",
@@ -133,7 +190,7 @@ const ENDPOINTS: EndpointSpec[] = [
     path: "/report/pipeline",
     auth: "Authenticated",
     description:
-      "Aggregate counts by status, source, agent, and trailing 7-day closes, scoped to the user's role.",
+      "Aggregate counts, deal value, weighted forecast, and trailing 7-day closes. Supports optional from/to (YYYY-MM-DD) params.",
   },
   {
     id: "report-week",
@@ -263,10 +320,21 @@ export function ApiDocs() {
                 </span>
                 <input
                   type="text"
+                  aria-label="API request path"
                   value={pathInput}
                   onChange={(e) => setPathInput(e.target.value)}
                   className="flex-1 px-3 py-2 text-xs font-mono bg-transparent text-slate-900 dark:text-slate-100 focus:outline-none"
                 />
+                {pathInput && (
+                  <button
+                    type="button"
+                    onClick={() => setPathInput("")}
+                    aria-label="Clear path"
+                    className="px-2.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    ×
+                  </button>
+                )}
               </div>
               <button
                 type="button"
@@ -281,9 +349,20 @@ export function ApiDocs() {
 
             {(selected.method === "POST" || selected.method === "PATCH") && (
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
-                  JSON Request Body
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
+                    JSON Request Body
+                  </label>
+                  {bodyInput && (
+                    <button
+                      type="button"
+                      onClick={() => setBodyInput("")}
+                      className="text-xs font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
                 <textarea
                   rows={8}
                   value={bodyInput}

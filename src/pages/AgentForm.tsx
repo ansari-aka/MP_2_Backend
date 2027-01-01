@@ -119,6 +119,8 @@ export function AgentForm() {
                 <input
                   id="agent-name"
                   type="text"
+                  maxLength={80}
+                  autoComplete="name"
                   value={name}
                   aria-invalid={Boolean(errors.name)}
                   aria-describedby={errors.name ? "agent-name-error" : undefined}
@@ -142,6 +144,9 @@ export function AgentForm() {
                 <input
                   id="agent-email"
                   type="email"
+                  inputMode="email"
+                  maxLength={120}
+                  autoComplete="email"
                   value={email}
                   aria-invalid={Boolean(errors.email)}
                   aria-describedby={errors.email ? "agent-email-error" : undefined}
@@ -155,20 +160,37 @@ export function AgentForm() {
                 <FieldError id="agent-email-error" message={errors.email} />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-                <Link
-                  to="/salesAgent"
-                  className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
-                >
-                  Cancel
-                </Link>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-5 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {submitting ? "Adding..." : "Add Agent"}
-                </button>
+              <div className="flex items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <div>
+                  {(name || email) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setName("");
+                        setEmail("");
+                        setErrors({});
+                      }}
+                      className="px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 transition-colors cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  <Link
+                    to="/salesAgent"
+                    className="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                  >
+                    Cancel
+                  </Link>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="px-5 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 dark:bg-blue-600 dark:hover:bg-blue-500 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {submitting ? "Adding..." : "Add Agent"}
+                  </button>
+                </div>
               </div>
             </form>
           </>

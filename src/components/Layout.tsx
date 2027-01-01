@@ -11,6 +11,7 @@ import {
   Menu,
   Moon,
   Plus,
+  ShieldCheck,
   Sun,
   UserCheck,
   Users,
@@ -33,6 +34,7 @@ const NAV_ITEMS = [
   { to: "/leadsByStatus", label: "By Status", icon: Columns3 },
   { to: "/leadsByAgent", label: "By Agent", icon: UserCheck },
   { to: "/salesAgent", label: "Sales Agents", icon: Users },
+  { to: "/users", label: "Users & Roles", icon: ShieldCheck },
   { to: "/activity", label: "Activity Log", icon: Activity },
   { to: "/reports", label: "Reports", icon: BarChart3 },
   { to: "/api-docs", label: "API Docs", icon: BookOpen },
@@ -143,16 +145,16 @@ export function Layout({ breadcrumb, section, action, children }: LayoutProps) {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex print:bg-white print:text-slate-900">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block lg:w-60 lg:shrink-0 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30">
+      <aside className="hidden lg:block lg:w-60 lg:shrink-0 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 print:hidden">
         {sidebarContent}
       </aside>
 
       {/* Mobile Drawer */}
       {drawerOpen && (
         <div
-          className="fixed inset-0 z-40 lg:hidden flex"
+          className="fixed inset-0 z-40 lg:hidden flex print:hidden"
           role="dialog"
           aria-modal="true"
         >
@@ -167,8 +169,8 @@ export function Layout({ breadcrumb, section, action, children }: LayoutProps) {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-60">
-        <header className="sticky top-0 z-20 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-60 print:pl-0">
+        <header className="sticky top-0 z-20 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 print:hidden">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"

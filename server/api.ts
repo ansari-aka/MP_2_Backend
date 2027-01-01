@@ -36,12 +36,24 @@ const VALID_ACTIVITY_ACTIONS = [
   "lead.updated",
   "lead.reassigned",
   "lead.deleted",
+  "lead.bulk_updated",
+  "lead.imported",
   "comment.created",
   "comment.deleted",
   "agent.created",
   "agent.deleted",
   "user.registered",
+  "user.role_updated",
+  "user.deleted",
 ] as const;
+
+const STAGE_WEIGHTS: Record<(typeof VALID_STATUSES)[number], number> = {
+  New: 0.1,
+  Contacted: 0.25,
+  Qualified: 0.5,
+  "Proposal Sent": 0.75,
+  Closed: 1,
+};
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
@@ -505,6 +517,108 @@ export const createApiRouter = () => {
     }
   );
 
+  router.patch(
+    "/auth/users/:userId",
+    requireRole("Admin"),
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const userId = paramStr(req.params.userId);
+        const role = req.body?.role;
+        if (!mongoose.Types.ObjectId.isValid(userId)) {
+          res.status(400).json({ error: "Invalid user ID." });
+          return;
+        }
+        if (!VALID_ROLES.includes(role)) {
+          res.status(400).json({ error: "Role must be Admin or Sales Agent." });
+          return;
+        }
+        const target = await User.findById(userId);
+        if (!target) {
+          res.status(404).json({ error: "User account not found." });
+          return;
+        }
+        if (String(target._id) === req.user!._id && role !== "Admin") {
+          res.status(400).json({ error: "You cannot remove your own Admin role." });
+          return;
+        }
+        if (target.role === "Admin" && role !== "Admin") {
+          const adminCount = await User.countDocuments({ role: "Admin" });
+          if (adminCount <= 1) {
+            res.status(409).json({
+              error: "At least one Admin account is required in the workspace.",
+            });
+            return;
+          }
+        }
+        const prevRole = target.role;
+        target.role = role;
+        await target.save();
+        const formatted = formatUser(target);
+        if (prevRole !== role) {
+          await logActivity({
+            action: "user.role_updated",
+            entityType: "user",
+            entityId: formatted._id,
+            entityName: formatted.name,
+            user: req.user!,
+            summary: `${req.user!.name} changed ${formatted.name}'s role from ${prevRole} to ${role}`,
+            metadata: { from: prevRole, to: role, email: formatted.email },
+          });
+        }
+        res.status(200).json(formatted);
+      } catch (error) {
+        console.error("Error updating user role:", error);
+        res.status(500).json({ error: "Failed to update user role." });
+      }
+    }
+  );
+
+  router.delete(
+    "/auth/users/:userId",
+    requireRole("Admin"),
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const userId = paramStr(req.params.userId);
+        if (!mongoose.Types.ObjectId.isValid(userId)) {
+          res.status(400).json({ error: "Invalid user ID." });
+          return;
+        }
+        if (userId === req.user!._id) {
+          res.status(400).json({ error: "You cannot delete your own account." });
+          return;
+        }
+        const target = await User.findById(userId);
+        if (!target) {
+          res.status(404).json({ error: "User account not found." });
+          return;
+        }
+        if (target.role === "Admin") {
+          const adminCount = await User.countDocuments({ role: "Admin" });
+          if (adminCount <= 1) {
+            res.status(409).json({
+              error: "Cannot delete the last remaining Admin account.",
+            });
+            return;
+          }
+        }
+        await User.findByIdAndDelete(userId);
+        await logActivity({
+          action: "user.deleted",
+          entityType: "user",
+          entityId: userId,
+          entityName: target.name,
+          user: req.user!,
+          summary: `${req.user!.name} removed user account ${target.name} (${target.role})`,
+          metadata: { email: target.email, role: target.role },
+        });
+        res.status(200).json({ deleted: true, _id: userId });
+      } catch (error) {
+        console.error("Error deleting user:", error);
+        res.status(500).json({ error: "Failed to delete user account." });
+      }
+    }
+  );
+
   // ==================== AGENTS ====================
 
   router.get("/agents", async (req: AuthedRequest, res: Response) => {
@@ -760,6 +874,17 @@ export const createApiRouter = () => {
       const status = req.body?.status || "New";
       const priority = req.body?.priority || "Medium";
       const timeToClose = Number(req.body?.timeToClose);
+      const rawDealValue = req.body?.dealValue;
+      const dealValue =
+        rawDealValue === undefined || rawDealValue === null || rawDealValue === ""
+          ? 0
+          : Number(rawDealValue);
+      const company =
+        typeof req.body?.company === "string" ? req.body.company.trim().slice(0, 120) : "";
+      const email =
+        typeof req.body?.email === "string" ? req.body.email.trim().slice(0, 160) : "";
+      const phone =
+        typeof req.body?.phone === "string" ? req.body.phone.trim().slice(0, 40) : "";
       const tags = Array.isArray(req.body?.tags)
         ? req.body.tags
             .filter(
@@ -786,10 +911,20 @@ export const createApiRouter = () => {
         });
         return;
       }
-      if (!Number.isInteger(timeToClose) || timeToClose <= 0) {
+      if (!Number.isInteger(timeToClose) || timeToClose <= 0 || timeToClose > 3650) {
         res
           .status(400)
-          .json({ error: "Time to close must be a positive integer." });
+          .json({ error: "Time to close must be a whole number between 1 and 3,650 days." });
+        return;
+      }
+      if (!Number.isFinite(dealValue) || dealValue < 0 || dealValue > 999_999_999) {
+        res
+          .status(400)
+          .json({ error: "Deal value must be between 0 and 999,999,999." });
+        return;
+      }
+      if (email && !EMAIL_REGEX.test(email)) {
+        res.status(400).json({ error: "Enter a valid contact email address." });
         return;
       }
       if (!(VALID_PRIORITIES as readonly string[]).includes(priority)) {
@@ -817,6 +952,10 @@ export const createApiRouter = () => {
         status,
         priority,
         timeToClose,
+        dealValue,
+        company,
+        email,
+        phone,
         tags,
         createdAt: now,
         updatedAt: now,
@@ -839,13 +978,303 @@ export const createApiRouter = () => {
         entityName: saved.name,
         user: req.user!,
         summary: `${req.user!.name} created lead "${saved.name}" assigned to ${agentDoc.name} (${status})`,
-        metadata: { status, priority, source, salesAgentName: agentDoc.name },
+        metadata: {
+          status,
+          priority,
+          source,
+          dealValue,
+          salesAgentName: agentDoc.name,
+        },
       });
 
       res.status(201).json(populated);
     } catch (error) {
       console.error("Error creating lead:", error);
       res.status(500).json({ error: "Failed to create lead." });
+    }
+  });
+
+  router.post("/leads/bulk-status", async (req: AuthedRequest, res: Response) => {
+    try {
+      const leadIds = Array.isArray(req.body?.leadIds)
+        ? Array.from(
+            new Set(
+              req.body.leadIds.filter(
+                (id: unknown): id is string =>
+                  typeof id === "string" && mongoose.Types.ObjectId.isValid(id)
+              )
+            )
+          )
+        : [];
+      const status = req.body?.status;
+
+      if (leadIds.length === 0) {
+        res.status(400).json({ error: "Select at least one valid lead." });
+        return;
+      }
+      if (leadIds.length > 200) {
+        res.status(400).json({ error: "Maximum 200 leads per bulk update." });
+        return;
+      }
+      if (!(VALID_STATUSES as readonly string[]).includes(status)) {
+        res.status(400).json({
+          error: `Status must be one of: ${VALID_STATUSES.join(", ")}.`,
+        });
+        return;
+      }
+
+      const docs = await Lead.find({ _id: { $in: leadIds } });
+      if (docs.length === 0) {
+        res.status(404).json({ error: "No matching leads found." });
+        return;
+      }
+      if (!isAdminUser(req.user)) {
+        const unauthorized = docs.some(
+          (doc) => !canAccessLead(req.user!, doc.salesAgent)
+        );
+        if (unauthorized) {
+          res.status(403).json({
+            error: "Sales Agents can only bulk-update leads assigned to them.",
+          });
+          return;
+        }
+      }
+
+      const now = new Date();
+      const updatePayload: Record<string, unknown> = {
+        status,
+        updatedAt: now,
+        closedAt: status === "Closed" ? now : null,
+      };
+      const result = await Lead.updateMany(
+        { _id: { $in: docs.map((d) => d._id) } },
+        { $set: updatePayload }
+      );
+
+      await logActivity({
+        action: "lead.bulk_updated",
+        entityType: "lead",
+        entityId: "",
+        entityName: `${result.modifiedCount} leads`,
+        user: req.user!,
+        summary: `${req.user!.name} moved ${result.modifiedCount} lead(s) to ${status}`,
+        metadata: { status, count: result.modifiedCount },
+      });
+
+      res.status(200).json({
+        updatedCount: result.modifiedCount,
+        status,
+      });
+    } catch (error) {
+      console.error("Error bulk-updating leads:", error);
+      res.status(500).json({ error: "Failed to bulk-update leads." });
+    }
+  });
+
+  router.post("/leads/import", async (req: AuthedRequest, res: Response) => {
+    try {
+      const rows = Array.isArray(req.body?.leads) ? req.body.leads : [];
+      if (rows.length === 0) {
+        res.status(400).json({ error: "Provide at least one lead row to import." });
+        return;
+      }
+      if (rows.length > 100) {
+        res.status(400).json({ error: "You can import up to 100 leads per batch." });
+        return;
+      }
+
+      const ownAgentId = req.user?.salesAgent || null;
+      if (!isAdminUser(req.user) && !getScopedAgentId(req.user)) {
+        res.status(403).json({
+          error: "Your account is not linked to a sales agent profile.",
+        });
+        return;
+      }
+
+      const allAgents = isAdminUser(req.user)
+        ? await SalesAgent.find().lean()
+        : ownAgentId
+        ? await SalesAgent.find({ _id: ownAgentId }).lean()
+        : [];
+
+      const findAgentId = (raw?: unknown): string | null => {
+        if (!isAdminUser(req.user)) {
+          return getScopedAgentId(req.user);
+        }
+        const ref = typeof raw === "string" ? raw.trim() : "";
+        if (ref && mongoose.Types.ObjectId.isValid(ref)) {
+          const hit = allAgents.find((a) => String(a._id) === ref);
+          if (hit) return String(hit._id);
+        }
+        if (ref) {
+          const lower = ref.toLowerCase();
+          const hit = allAgents.find((a) => {
+            const typed = a as unknown as {
+              _id: unknown;
+              name?: string;
+              email?: string;
+            };
+            return (
+              (typed.email && typed.email.toLowerCase() === lower) ||
+              (typed.name && typed.name.toLowerCase() === lower)
+            );
+          });
+          if (hit) return String(hit._id);
+        }
+        if (ownAgentId && mongoose.Types.ObjectId.isValid(ownAgentId)) {
+          return ownAgentId;
+        }
+        return allAgents[0] ? String(allAgents[0]._id) : null;
+      };
+
+      const errors: Array<{ row: number; message: string }> = [];
+      const docsToInsert: Array<Record<string, unknown>> = [];
+      const discoveredTags = new Set<string>();
+      const now = new Date();
+
+      rows.forEach((rawRow: unknown, idx: number) => {
+        const rowNum = idx + 1;
+        const row =
+          rawRow && typeof rawRow === "object"
+            ? (rawRow as Record<string, unknown>)
+            : {};
+        const name = typeof row.name === "string" ? row.name.trim() : "";
+        if (!name) {
+          errors.push({ row: rowNum, message: "Missing lead name." });
+          return;
+        }
+
+        const rawSource =
+          typeof row.source === "string" && row.source.trim()
+            ? row.source.trim()
+            : "Website";
+        const matchedSource = VALID_SOURCES.find(
+          (s) => s.toLowerCase() === rawSource.toLowerCase()
+        );
+        const source = matchedSource || "Website";
+
+        const rawStatus =
+          typeof row.status === "string" && row.status.trim()
+            ? row.status.trim()
+            : "New";
+        const matchedStatus = VALID_STATUSES.find(
+          (s) => s.toLowerCase() === rawStatus.toLowerCase()
+        );
+        const status = matchedStatus || "New";
+
+        const rawPriority =
+          typeof row.priority === "string" && row.priority.trim()
+            ? row.priority.trim()
+            : "Medium";
+        const matchedPriority = VALID_PRIORITIES.find(
+          (p) => p.toLowerCase() === rawPriority.toLowerCase()
+        );
+        const priority = matchedPriority || "Medium";
+
+        const ttcNum = Number(row.timeToClose);
+        const timeToClose =
+          Number.isFinite(ttcNum) && ttcNum >= 1 ? Math.round(ttcNum) : 14;
+
+        const valNum = Number(row.dealValue);
+        if (
+          row.dealValue !== undefined &&
+          row.dealValue !== null &&
+          row.dealValue !== "" &&
+          (!Number.isFinite(valNum) || valNum < 0)
+        ) {
+          errors.push({ row: rowNum, message: "Deal value must be 0 or greater." });
+          return;
+        }
+        const dealValue = Number.isFinite(valNum) && valNum > 0 ? valNum : 0;
+
+        const email =
+          typeof row.email === "string" ? row.email.trim().slice(0, 160) : "";
+        if (email && !EMAIL_REGEX.test(email)) {
+          errors.push({ row: rowNum, message: `Invalid email "${email}".` });
+          return;
+        }
+
+        const company =
+          typeof row.company === "string"
+            ? row.company.trim().slice(0, 120)
+            : "";
+        const phone =
+          typeof row.phone === "string" ? row.phone.trim().slice(0, 40) : "";
+        const assignedAgentId = findAgentId(row.salesAgent);
+        if (!assignedAgentId) {
+          errors.push({
+            row: rowNum,
+            message: "No valid sales agent available for assignment.",
+          });
+          return;
+        }
+
+        const tags = Array.isArray(row.tags)
+          ? row.tags
+              .filter(
+                (t): t is string => typeof t === "string" && t.trim().length > 0
+              )
+              .map((t) => t.trim().slice(0, 40))
+              .slice(0, 12)
+          : [];
+        tags.forEach((t) => discoveredTags.add(t));
+
+        docsToInsert.push({
+          name: name.slice(0, 160),
+          company,
+          email,
+          phone,
+          source,
+          status,
+          priority,
+          dealValue,
+          timeToClose,
+          salesAgent: assignedAgentId,
+          tags,
+          createdAt: now,
+          updatedAt: now,
+          ...(status === "Closed" ? { closedAt: now } : {}),
+        });
+      });
+
+      const inserted =
+        docsToInsert.length > 0 ? await Lead.insertMany(docsToInsert) : [];
+
+      for (const tagName of discoveredTags) {
+        const exists = await Tag.findOne({ name: tagName });
+        if (!exists) {
+          await new Tag({ name: tagName }).save().catch(() => null);
+        }
+      }
+
+      const populated =
+        inserted.length > 0
+          ? await Lead.find({
+              _id: { $in: inserted.map((d) => d._id) },
+            }).populate("salesAgent")
+          : [];
+
+      if (inserted.length > 0) {
+        await logActivity({
+          action: "lead.imported",
+          entityType: "lead",
+          entityId: "",
+          entityName: `${inserted.length} imported leads`,
+          user: req.user!,
+          summary: `${req.user!.name} imported ${inserted.length} lead(s) via CSV`,
+          metadata: { importedCount: inserted.length, skippedCount: errors.length },
+        });
+      }
+
+      res.status(201).json({
+        importedCount: inserted.length,
+        skippedCount: errors.length,
+        errors,
+        leads: populated,
+      });
+    } catch (error) {
+      console.error("Error importing leads:", error);
+      res.status(500).json({ error: "Failed to import leads." });
     }
   });
 
@@ -944,15 +1373,68 @@ export const createApiRouter = () => {
       }
       if (body.timeToClose !== undefined) {
         const ttc = Number(body.timeToClose);
-        if (!Number.isInteger(ttc) || ttc <= 0) {
+        if (!Number.isInteger(ttc) || ttc <= 0 || ttc > 3650) {
           res
             .status(400)
-            .json({ error: "Time to close must be a positive integer." });
+            .json({ error: "Time to close must be a whole number between 1 and 3,650 days." });
           return;
         }
         if (ttc !== current.timeToClose)
           changedFields.push(`time to close to ${ttc}d`);
         updates.timeToClose = ttc;
+      }
+      if (body.dealValue !== undefined) {
+        const dv =
+          body.dealValue === null || body.dealValue === ""
+            ? 0
+            : Number(body.dealValue);
+        if (!Number.isFinite(dv) || dv < 0 || dv > 999_999_999) {
+          res
+            .status(400)
+            .json({ error: "Deal value must be between 0 and 999,999,999." });
+          return;
+        }
+        if (dv !== (Number(current.dealValue) || 0)) {
+          changedFields.push(`deal value to $${dv.toLocaleString("en-US")}`);
+        }
+        updates.dealValue = dv;
+      }
+      if (body.company !== undefined) {
+        if (typeof body.company !== "string") {
+          res.status(400).json({ error: "Company must be a string." });
+          return;
+        }
+        const trimmedCompany = body.company.trim().slice(0, 120);
+        if (trimmedCompany !== (current.company || "")) {
+          changedFields.push("company");
+        }
+        updates.company = trimmedCompany;
+      }
+      if (body.email !== undefined) {
+        if (typeof body.email !== "string") {
+          res.status(400).json({ error: "Email must be a string." });
+          return;
+        }
+        const trimmedEmail = body.email.trim().slice(0, 160);
+        if (trimmedEmail && !EMAIL_REGEX.test(trimmedEmail)) {
+          res.status(400).json({ error: "Enter a valid contact email address." });
+          return;
+        }
+        if (trimmedEmail !== (current.email || "")) {
+          changedFields.push("contact email");
+        }
+        updates.email = trimmedEmail;
+      }
+      if (body.phone !== undefined) {
+        if (typeof body.phone !== "string") {
+          res.status(400).json({ error: "Phone must be a string." });
+          return;
+        }
+        const trimmedPhone = body.phone.trim().slice(0, 40);
+        if (trimmedPhone !== (current.phone || "")) {
+          changedFields.push("contact phone");
+        }
+        updates.phone = trimmedPhone;
       }
       if (body.tags !== undefined) {
         if (!Array.isArray(body.tags)) {
@@ -1452,6 +1934,35 @@ export const createApiRouter = () => {
 
   router.get("/report/pipeline", async (req: AuthedRequest, res: Response) => {
     try {
+      const rawFrom =
+        typeof req.query.from === "string" ? req.query.from.trim() : "";
+      const rawTo = typeof req.query.to === "string" ? req.query.to.trim() : "";
+      const parseIsoDay = (value: string, endOfDay: boolean): Date | null => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+        const year = Number(value.slice(0, 4));
+        if (year < 2000 || year > 2099) return null;
+        const date = new Date(
+          `${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`
+        );
+        if (Number.isNaN(date.getTime())) return null;
+        if (date.toISOString().slice(0, 10) !== value) return null;
+        return date;
+      };
+      const validFrom = parseIsoDay(rawFrom, false);
+      const validTo = parseIsoDay(rawTo, true);
+      if (rawFrom && !validFrom) {
+        res.status(400).json({ error: "Invalid 'from' date. Use YYYY-MM-DD (2000–2099)." });
+        return;
+      }
+      if (rawTo && !validTo) {
+        res.status(400).json({ error: "Invalid 'to' date. Use YYYY-MM-DD (2000–2099)." });
+        return;
+      }
+      if (validFrom && validTo && validFrom > validTo) {
+        res.status(400).json({ error: "'From' date cannot be after 'To' date." });
+        return;
+      }
+
       let agentFilter: Record<string, unknown> = {};
       let leadFilter: Record<string, unknown> = {};
       if (!isAdminUser(req.user)) {
@@ -1461,17 +1972,40 @@ export const createApiRouter = () => {
             totalLeads: 0,
             pipelineCount: 0,
             closedCount: 0,
+            totalValue: 0,
+            pipelineValue: 0,
+            closedValue: 0,
+            weightedForecast: 0,
             avgTimeToClose: 0,
             closedLastWeekCount: 0,
             closedLastWeek: [],
-            byStatus: VALID_STATUSES.map((status) => ({ status, count: 0 })),
-            bySource: VALID_SOURCES.map((source) => ({ source, count: 0 })),
+            dateRange: {
+              from: validFrom ? rawFrom : null,
+              to: validTo ? rawTo : null,
+            },
+            byStatus: VALID_STATUSES.map((status) => ({
+              status,
+              count: 0,
+              value: 0,
+            })),
+            bySource: VALID_SOURCES.map((source) => ({
+              source,
+              count: 0,
+              value: 0,
+            })),
             byAgent: [],
           });
           return;
         }
         agentFilter = { _id: ownAgentId };
         leadFilter = { salesAgent: ownAgentId };
+      }
+
+      if (validFrom || validTo) {
+        const createdAtFilter: Record<string, Date> = {};
+        if (validFrom) createdAtFilter.$gte = validFrom;
+        if (validTo) createdAtFilter.$lte = validTo;
+        leadFilter.createdAt = createdAtFilter;
       }
 
       const [agents, leads] = await Promise.all([
@@ -1481,8 +2015,21 @@ export const createApiRouter = () => {
 
       const totalLeads = leads.length;
       const closedLeads = leads.filter((l) => l.status === "Closed");
+      const openLeads = leads.filter((l) => l.status !== "Closed");
       const closedCount = closedLeads.length;
       const pipelineCount = totalLeads - closedCount;
+      const valOf = (l: Record<string, unknown>) =>
+        Math.max(0, Number(l.dealValue) || 0);
+      const totalValue = leads.reduce((sum, l) => sum + valOf(l), 0);
+      const closedValue = closedLeads.reduce((sum, l) => sum + valOf(l), 0);
+      const pipelineValue = openLeads.reduce((sum, l) => sum + valOf(l), 0);
+      const weightedForecast = Math.round(
+        openLeads.reduce((sum, l) => {
+          const weight =
+            STAGE_WEIGHTS[l.status as (typeof VALID_STATUSES)[number]] ?? 0.1;
+          return sum + valOf(l) * weight;
+        }, 0)
+      );
       const avgTimeToClose =
         totalLeads > 0
           ? Number(
@@ -1505,15 +2052,23 @@ export const createApiRouter = () => {
         return ref >= sevenDaysAgo;
       });
 
-      const byStatus = VALID_STATUSES.map((status) => ({
-        status,
-        count: leads.filter((l) => l.status === status).length,
-      }));
+      const byStatus = VALID_STATUSES.map((status) => {
+        const group = leads.filter((l) => l.status === status);
+        return {
+          status,
+          count: group.length,
+          value: group.reduce((sum, l) => sum + valOf(l), 0),
+        };
+      });
 
-      const bySource = VALID_SOURCES.map((source) => ({
-        source,
-        count: leads.filter((l) => l.source === source).length,
-      }));
+      const bySource = VALID_SOURCES.map((source) => {
+        const group = leads.filter((l) => l.source === source);
+        return {
+          source,
+          count: group.length,
+          value: group.reduce((sum, l) => sum + valOf(l), 0),
+        };
+      });
 
       const byAgent = agents.map((agent) => {
         const typed = agent as unknown as {
@@ -1531,7 +2086,8 @@ export const createApiRouter = () => {
           }
           return String(l.salesAgent) === String(typed._id);
         });
-        const closed = agentLeads.filter((l) => l.status === "Closed").length;
+        const closedGroup = agentLeads.filter((l) => l.status === "Closed");
+        const closed = closedGroup.length;
         return {
           _id: String(typed._id),
           name: typed.name,
@@ -1544,6 +2100,8 @@ export const createApiRouter = () => {
             agentLeads.length > 0
               ? Math.round((closed / agentLeads.length) * 100)
               : 0,
+          totalValue: agentLeads.reduce((sum, l) => sum + valOf(l), 0),
+          closedValue: closedGroup.reduce((sum, l) => sum + valOf(l), 0),
         };
       });
 
@@ -1551,9 +2109,17 @@ export const createApiRouter = () => {
         totalLeads,
         pipelineCount,
         closedCount,
+        totalValue,
+        pipelineValue,
+        closedValue,
+        weightedForecast,
         avgTimeToClose,
         closedLastWeekCount: closedLastWeek.length,
         closedLastWeek,
+        dateRange: {
+          from: validFrom ? rawFrom : null,
+          to: validTo ? rawTo : null,
+        },
         byStatus,
         bySource,
         byAgent,

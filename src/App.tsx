@@ -15,6 +15,7 @@ import { LeadsByAgent } from "./pages/LeadsByAgent";
 import { Reports } from "./pages/Reports";
 import { ActivityLog } from "./pages/ActivityLog";
 import { ApiDocs } from "./pages/ApiDocs";
+import { UsersManagement } from "./pages/UsersManagement";
 
 function AppRoutes() {
   const { user, setupStatus, checking } = useAuth();
@@ -56,6 +57,7 @@ function AppRoutes() {
             <Route path="/leadForm/:leadId" element={<LeadForm />} />
             <Route path="/salesAgent" element={<SalesAgentsList />} />
             <Route path="/agentForm" element={<AgentForm />} />
+            <Route path="/users" element={<UsersManagement />} />
             <Route path="/leadsByStatus" element={<LeadsByStatus />} />
             <Route path="/leadsByAgent" element={<LeadsByAgent />} />
             <Route path="/activity" element={<ActivityLog />} />

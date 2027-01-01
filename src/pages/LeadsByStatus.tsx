@@ -10,7 +10,7 @@ import { EmptyState } from "../components/EmptyState";
 import { useAuth } from "../contexts/AuthContext";
 import { useLeadContext } from "../contexts/LeadContext";
 import { api } from "../lib/api";
-import { getPriorityTextClass } from "../lib/format";
+import { formatCurrency, getPriorityTextClass } from "../lib/format";
 import {
   LEAD_PRIORITIES,
   LEAD_STATUSES,
@@ -270,12 +270,20 @@ export function LeadsByStatus() {
                       : "bg-slate-100/80 dark:bg-slate-900/70 border-slate-200 dark:border-slate-800"
                   }`}
                 >
-                  <div className="flex items-center justify-between px-1">
-                    <h2 className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <h2 className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
                       {stage}
                     </h2>
-                    <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                    <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
                       {stageLeads.length}
+                      {stageLeads.some((l) => (Number(l.dealValue) || 0) > 0)
+                        ? ` · ${formatCurrency(
+                            stageLeads.reduce(
+                              (sum, l) => sum + (Number(l.dealValue) || 0),
+                              0
+                            )
+                          )}`
+                        : ""}
                     </span>
                   </div>
 
@@ -308,7 +316,7 @@ export function LeadsByStatus() {
                                 >
                                   {lead.name}
                                 </Link>
-                                <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                                   <span
                                     className={getPriorityTextClass(
                                       lead.priority
@@ -320,6 +328,14 @@ export function LeadsByStatus() {
                                   <span className="font-mono tabular-nums">
                                     {lead.timeToClose}d
                                   </span>
+                                  {(Number(lead.dealValue) || 0) > 0 && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                                        {formatCurrency(lead.dealValue)}
+                                      </span>
+                                    </>
+                                  )}
                                 </div>
                               </div>
                               {allowed && (

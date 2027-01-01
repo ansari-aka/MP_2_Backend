@@ -4,6 +4,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Pencil, Trash2 } from "lucide-
 import type { Lead } from "../types";
 import { AgentAvatar } from "./AgentAvatar";
 import {
+  formatCurrency,
   formatRelativeDate,
   getPriorityTextClass,
   getStatusTextClass,
@@ -15,6 +16,10 @@ interface LeadTableProps {
   showUpdated?: boolean;
   canModify?: (lead: Lead) => boolean;
   defaultPageSize?: number;
+  selectable?: boolean;
+  selectedIds?: string[];
+  onToggleSelect?: (leadId: string) => void;
+  onToggleSelectAll?: (leadIds: string[], checked: boolean) => void;
 }
 
 type PageSizeOption = 10 | 25 | 50 | "all";
@@ -25,6 +30,10 @@ export function LeadTable({
   showUpdated = true,
   canModify,
   defaultPageSize = 10,
+  selectable = false,
+  selectedIds = [],
+  onToggleSelect,
+  onToggleSelectAll,
 }: LeadTableProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSizeOption>(
@@ -53,18 +62,40 @@ export function LeadTable({
       ? totalLeads
       : Math.min(currentPage * pageSize, totalLeads);
 
+  const selectableVisibleIds = visibleLeads
+    .filter((l) => (canModify ? canModify(l) : true))
+    .map((l) => l._id);
+  const allVisibleSelected =
+    selectableVisibleIds.length > 0 &&
+    selectableVisibleIds.every((id) => selectedIds.includes(id));
+
   return (
     <div className="border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-slate-900 overflow-hidden">
       <div className="overflow-x-auto">
-      <table className="w-full text-left border-collapse min-w-[720px]">
+      <table className="w-full text-left border-collapse min-w-[820px]">
         <thead>
           <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-xs font-medium text-slate-500 dark:text-slate-400">
+            {selectable && (
+              <th className="py-3 pl-4 pr-2 w-10">
+                <input
+                  type="checkbox"
+                  aria-label="Select all visible leads"
+                  checked={allVisibleSelected}
+                  disabled={selectableVisibleIds.length === 0}
+                  onChange={(e) =>
+                    onToggleSelectAll?.(selectableVisibleIds, e.target.checked)
+                  }
+                  className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-40"
+                />
+              </th>
+            )}
             <th className="py-3 px-4 font-medium">Lead</th>
             <th className="py-3 px-4 font-medium">Status</th>
             <th className="py-3 px-4 font-medium">Priority</th>
             <th className="py-3 px-4 font-medium">Sales Agent</th>
             <th className="py-3 px-4 font-medium">Source</th>
-            <th className="py-3 px-4 font-medium text-right">Time to Close</th>
+            <th className="py-3 px-4 font-medium text-right">Deal Value</th>
+            <th className="py-3 px-4 font-medium text-right">Close</th>
             {showUpdated && (
               <th className="py-3 px-4 font-medium text-right">Updated</th>
             )}
@@ -74,11 +105,28 @@ export function LeadTable({
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
           {visibleLeads.map((lead) => {
             const allowed = canModify ? canModify(lead) : true;
+            const isSelected = selectedIds.includes(lead._id);
             return (
               <tr
                 key={lead._id}
-                className="group hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                className={`group transition-colors ${
+                  isSelected
+                    ? "bg-blue-50/60 dark:bg-blue-950/25"
+                    : "hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                }`}
               >
+                {selectable && (
+                  <td className="py-3 pl-4 pr-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${lead.name}`}
+                      checked={isSelected}
+                      disabled={!allowed}
+                      onChange={() => onToggleSelect?.(lead._id)}
+                      className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-30"
+                    />
+                  </td>
+                )}
                 <td className="py-3 px-4">
                   <div className="min-w-0">
                     <Link
@@ -88,9 +136,11 @@ export function LeadTable({
                       <span>{lead.name}</span>
                       <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors shrink-0" />
                     </Link>
-                    {lead.tags && lead.tags.length > 0 && (
-                      <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate max-w-[240px]">
-                        {lead.tags.join(" · ")}
+                    {(lead.company || (lead.tags && lead.tags.length > 0)) && (
+                      <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 truncate max-w-[260px]">
+                        {[lead.company, ...(lead.tags || [])]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </div>
                     )}
                   </div>
@@ -117,6 +167,9 @@ export function LeadTable({
                 </td>
                 <td className="py-3 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
                   {lead.source}
+                </td>
+                <td className="py-3 px-4 text-right font-mono text-xs text-slate-800 dark:text-slate-200 tabular-nums whitespace-nowrap">
+                  {lead.dealValue ? formatCurrency(lead.dealValue) : "—"}
                 </td>
                 <td className="py-3 px-4 text-right font-mono text-xs text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
                   {lead.timeToClose}d

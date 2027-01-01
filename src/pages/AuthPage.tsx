@@ -212,6 +212,8 @@ export function AuthPage() {
                     <input
                       id="auth-name"
                       type="text"
+                      maxLength={80}
+                      autoComplete="name"
                       value={name}
                       aria-invalid={Boolean(errors.name)}
                       aria-describedby={errors.name ? "auth-name-error" : undefined}
@@ -236,6 +238,9 @@ export function AuthPage() {
                   <input
                     id="auth-email"
                     type="email"
+                    inputMode="email"
+                    maxLength={120}
+                    autoComplete="email"
                     value={email}
                     aria-invalid={Boolean(errors.email)}
                     aria-describedby={errors.email ? "auth-email-error" : undefined}
@@ -260,6 +265,10 @@ export function AuthPage() {
                     <input
                       id="auth-password"
                       type={showPassword ? "text" : "password"}
+                      maxLength={128}
+                      autoComplete={
+                        effectiveMode === "register" ? "new-password" : "current-password"
+                      }
                       value={password}
                       aria-invalid={Boolean(errors.password)}
                       aria-describedby={errors.password ? "auth-password-error" : undefined}

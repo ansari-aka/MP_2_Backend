@@ -70,6 +70,10 @@ export interface Lead {
   tags: string[];
   timeToClose: number;
   priority: LeadPriority;
+  dealValue?: number;
+  company?: string;
+  email?: string;
+  phone?: string;
   createdAt: string;
   updatedAt: string;
   closedAt?: string;
@@ -82,6 +86,10 @@ export interface LeadPayload {
   status: LeadStatus;
   priority: LeadPriority;
   timeToClose: number;
+  dealValue?: number;
+  company?: string;
+  email?: string;
+  phone?: string;
   tags: string[];
 }
 
@@ -108,11 +116,15 @@ export interface ActivityLogItem {
     | "lead.updated"
     | "lead.reassigned"
     | "lead.deleted"
+    | "lead.bulk_updated"
+    | "lead.imported"
     | "comment.created"
     | "comment.deleted"
     | "agent.created"
     | "agent.deleted"
-    | "user.registered";
+    | "user.registered"
+    | "user.role_updated"
+    | "user.deleted";
   entityType: "lead" | "comment" | "agent" | "user";
   entityId: string;
   entityName: string;
@@ -128,11 +140,19 @@ export interface PipelineReport {
   totalLeads: number;
   pipelineCount: number;
   closedCount: number;
+  totalValue: number;
+  pipelineValue: number;
+  closedValue: number;
+  weightedForecast: number;
   avgTimeToClose: number;
   closedLastWeekCount: number;
   closedLastWeek: Lead[];
-  byStatus: Array<{ status: LeadStatus; count: number }>;
-  bySource: Array<{ source: LeadSource; count: number }>;
+  dateRange?: {
+    from: string | null;
+    to: string | null;
+  };
+  byStatus: Array<{ status: LeadStatus; count: number; value: number }>;
+  bySource: Array<{ source: LeadSource; count: number; value: number }>;
   byAgent: Array<{
     _id: string;
     name: string;
@@ -142,5 +162,28 @@ export interface PipelineReport {
     closed: number;
     open: number;
     winRate: number;
+    totalValue: number;
+    closedValue: number;
   }>;
+}
+
+export interface ImportLeadRow {
+  name: string;
+  company?: string;
+  email?: string;
+  phone?: string;
+  source?: string;
+  status?: string;
+  priority?: string;
+  dealValue?: number;
+  timeToClose?: number;
+  salesAgent?: string;
+  tags?: string[];
+}
+
+export interface ImportLeadsResult {
+  importedCount: number;
+  skippedCount: number;
+  errors: Array<{ row: number; message: string }>;
+  leads: Lead[];
 }

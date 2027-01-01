@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Layout } from "../components/Layout";
 import { LeadTable } from "../components/LeadTable";
@@ -10,6 +10,7 @@ import { TableSkeleton } from "../components/Skeleton";
 import { useAuth } from "../contexts/AuthContext";
 import { useLeadContext } from "../contexts/LeadContext";
 import { api } from "../lib/api";
+import { formatCurrency } from "../lib/format";
 import { LEAD_STATUSES, type Lead, type LeadStatus } from "../types";
 
 export function Dashboard() {
@@ -25,8 +26,18 @@ export function Dashboard() {
 
   const metrics = useMemo(() => {
     const total = leads.length;
-    const closed = leads.filter((l) => l.status === "Closed").length;
+    const closedLeads = leads.filter((l) => l.status === "Closed");
+    const openLeads = leads.filter((l) => l.status !== "Closed");
+    const closed = closedLeads.length;
     const inPipeline = total - closed;
+    const pipelineValue = openLeads.reduce(
+      (sum, l) => sum + (Number(l.dealValue) || 0),
+      0
+    );
+    const closedValue = closedLeads.reduce(
+      (sum, l) => sum + (Number(l.dealValue) || 0),
+      0
+    );
     const avgDays =
       total > 0
         ? (
@@ -38,7 +49,15 @@ export function Dashboard() {
       status: s,
       count: leads.filter((l) => l.status === s).length,
     }));
-    return { total, closed, inPipeline, avgDays, statusCounts };
+    return {
+      total,
+      closed,
+      inPipeline,
+      pipelineValue,
+      closedValue,
+      avgDays,
+      statusCounts,
+    };
   }, [leads]);
 
   const filteredLeads = useMemo(() => {
@@ -105,20 +124,26 @@ export function Dashboard() {
             </div>
           </div>
           <div className="p-5 sm:p-6 border-l border-slate-200 dark:border-slate-800 lg:border-l-0">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">In Pipeline</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Open Pipeline</div>
             <div className="mt-2 font-mono text-2xl sm:text-3xl font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
-              {metrics.inPipeline}
+              {metrics.pipelineValue > 0
+                ? formatCurrency(metrics.pipelineValue)
+                : metrics.inPipeline}
             </div>
-            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">Open opportunities</div>
+            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {metrics.inPipeline} open {metrics.inPipeline === 1 ? "opportunity" : "opportunities"}
+            </div>
           </div>
           <div className="p-5 sm:p-6">
-            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Closed Deals</div>
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Closed Revenue</div>
             <div className="mt-2 font-mono text-2xl sm:text-3xl font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
-              {metrics.closed}
+              {metrics.closedValue > 0
+                ? formatCurrency(metrics.closedValue)
+                : metrics.closed}
             </div>
             <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {metrics.total > 0
-                ? `${Math.round((metrics.closed / metrics.total) * 100)}% conversion rate`
+                ? `${metrics.closed} won · ${Math.round((metrics.closed / metrics.total) * 100)}% win rate`
                 : "No closed leads yet"}
             </div>
           </div>
@@ -219,9 +244,20 @@ export function Dashboard() {
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                aria-label="Search leads, agents, tags"
                 placeholder="Search leads, agents, tags..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-colors"
+                className="w-full pl-9 pr-8 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-colors"
               />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery("")}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
